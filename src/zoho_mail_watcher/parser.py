@@ -16,9 +16,24 @@ NOISE_LINES = {
     "attachments",
 }
 
+DATE_LINE_PATTERNS = (
+    r"^\d{1,2}:\d{2}(?:\s?[ap]\.?m\.?)?$",
+    r"^(today|tomorrow|yesterday|hoy|ayer|mañana)$",
+    r"^(mon|tue|wed|thu|fri|sat|sun|lun|mar|mi[eé]|jue|vie|s[aá]b|dom)\b",
+    r"^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|ene|abr|ago|dic)\b",
+    r"^\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?$",
+)
+
 
 def normalize_text(value: str | None) -> str:
     return " ".join((value or "").split())
+
+
+def looks_like_date_line(value: str) -> bool:
+    import re
+
+    cleaned = normalize_text(value).lower()
+    return any(re.match(pattern, cleaned, re.IGNORECASE) for pattern in DATE_LINE_PATTERNS)
 
 
 def split_candidate_lines(text: str) -> list[str]:
@@ -54,10 +69,16 @@ def parse_message_candidate(text: str, *, link: str = "") -> MailMessage | None:
     snippet = ""
 
     if len(lines) == 3:
-        snippet = lines[2]
+        if looks_like_date_line(lines[2]):
+            date = lines[2]
+        else:
+            snippet = lines[2]
     elif len(lines) >= 4:
-        date = lines[-1]
-        snippet = " ".join(lines[2:-1])
+        if looks_like_date_line(lines[-1]):
+            date = lines[-1]
+            snippet = " ".join(lines[2:-1])
+        else:
+            snippet = " ".join(lines[2:])
 
     return MailMessage.from_parts(
         sender=sender,

@@ -42,10 +42,14 @@ SMTP_USERNAME=bot@example.com
 SMTP_PASSWORD=app-password-o-password-smtp
 SMTP_FROM_EMAIL=bot@example.com
 SMTP_USE_TLS=true
+SMTP_USE_SSL=false
 MAX_EMAILS_TO_CHECK=20
 ```
 
 `SMTP_PASSWORD` es la credencial del servicio SMTP que envía el aviso, no la contraseña de Zoho Mail web. El login de Zoho se hace manualmente.
+Para SMTP implícito por SSL, por ejemplo puerto `465`, usá `SMTP_USE_SSL=true` y `SMTP_USE_TLS=false`.
+
+`browser_profile/`, `debug/`, `logs/` y `data/` pueden contener cookies de sesión, previews de correo, logs y otros datos sensibles. Quedan ignorados por `.gitignore` y no deberían subirse a Git.
 
 ## Uso
 
@@ -67,7 +71,13 @@ python -m zoho_mail_watcher.cli run-once --mark-existing-seen
 python -m zoho_mail_watcher.cli run-once
 ```
 
-4. Ejecutá el daemon local:
+4. Probá qué correos serían avisados sin enviar SMTP ni marcar como vistos:
+
+```bash
+python -m zoho_mail_watcher.cli run-once --dry-run
+```
+
+5. Ejecutá el daemon local:
 
 ```bash
 python -m zoho_mail_watcher.cli daemon
@@ -84,13 +94,16 @@ python -m zoho_mail_watcher.cli debug-selectors
 ```
 
 El comando abre el navegador visible y muestra por consola los primeros correos detectados. Si no puede detectar filas, guarda screenshots en `./debug/`. Los logs quedan en `./logs/zoho_mail_watcher.log`.
+Además guarda un dump `.txt` con los textos crudos de las filas candidatas detectadas para facilitar el ajuste de selectores.
 
 ## Comportamiento esperado
 
 - `setup-login` abre Zoho Mail en Chromium visible usando el perfil persistente `./browser_profile`.
 - Si Zoho pide login, CAPTCHA o 2FA, la automatización no intenta evadirlo. Mostrará: `Iniciá sesión manualmente y luego volvé a ejecutar`.
 - `run-once --mark-existing-seen` guarda los correos visibles en SQLite sin enviar notificaciones.
+- `run-once --dry-run` muestra qué correos serían notificados sin enviar SMTP ni persistirlos como vistos.
 - `run-once` compara contra SQLite y solo avisa por correos no vistos.
+- Si `run-once` corre sin TTY, por ejemplo desde `launchd`, y Zoho pide login, no abre una ventana de login automática: deja `login_required` en logs y sale con código `2`.
 - Cada correo se identifica con `sha256(sender + subject + date + snippet)`.
 - La notificación SMTP incluye remitente, asunto, fecha, snippet y link a Zoho Mail. No incluye el contenido completo del correo.
 
@@ -125,7 +138,7 @@ source .venv/bin/activate
 python -m pytest
 ```
 
-Los tests cubren fingerprinting, persistencia SQLite y envío SMTP mockeado.
+Los tests cubren fingerprinting, parser de filas realistas, persistencia SQLite, SMTP mockeado, `dry-run` y manejo de `login_required` no interactivo.
 
 ## launchd en macOS
 

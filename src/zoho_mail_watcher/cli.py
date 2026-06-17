@@ -6,7 +6,6 @@ import argparse
 import logging
 import sys
 from datetime import datetime
-from pathlib import Path
 
 from apscheduler.schedulers.blocking import BlockingScheduler
 
@@ -33,12 +32,15 @@ def setup_login_command(settings: Settings) -> int:
     return 0
 
 
-def run_once_command(settings: Settings, *, mark_existing_seen: bool = False) -> int:
-    state = run_once(settings, mark_existing_seen=mark_existing_seen)
+def run_once_command(settings: Settings, *, mark_existing_seen: bool = False, dry_run: bool = False) -> int:
+    logger = logging.getLogger(__name__)
+    state = run_once(settings, mark_existing_seen=mark_existing_seen, dry_run=dry_run)
     status = state.get("run_status")
     if status == "login_required":
+        logger.warning("login_required")
         print("Iniciá sesión manualmente y luego volvé a ejecutar.")
-        ZohoBrowser(settings).setup_login(wait_for_enter=sys.stdin.isatty())
+        if sys.stdin.isatty():
+            ZohoBrowser(settings).setup_login(wait_for_enter=True)
         return 2
     if status == "baseline_required":
         print("No se enviaron avisos porque todavía no existe una línea base local.")
@@ -52,6 +54,16 @@ def run_once_command(settings: Settings, *, mark_existing_seen: bool = False) ->
 
     if mark_existing_seen:
         print(f"Correos actuales marcados como vistos: {len(state.get('raw_messages', []))}")
+    elif dry_run:
+        print(
+            "Dry run OK. "
+            f"Detectados={len(state.get('raw_messages', []))}, "
+            f"serian_notificados={len(state.get('new_messages', []))}"
+        )
+        for index, message in enumerate(state.get("new_messages", []), start=1):
+            subject = message.subject or "(sin asunto)"
+            date = message.date or "(sin fecha)"
+            print(f"[{index}] {message.sender} | {subject} | {date}")
     else:
         print(
             "Run OK. "
@@ -116,6 +128,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Marca los correos detectados como vistos sin enviar notificaciones.",
     )
+    run_once_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Muestra qué correos serían notificados sin enviar SMTP ni marcar como vistos.",
+    )
 
     subparsers.add_parser("daemon", help="Revisa la bandeja cada CHECK_INTERVAL_MINUTES.")
     subparsers.add_parser("debug-selectors", help="Abre navegador visible e imprime correos detectados.")
@@ -131,7 +148,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "setup-login":
         return setup_login_command(settings)
     if args.command == "run-once":
-        return run_once_command(settings, mark_existing_seen=args.mark_existing_seen)
+        if args.mark_existing_seen and args.dry_run:
+            parser.error("--mark-existing-seen y --dry-run no se pueden usar juntos")
+        return run_once_command(
+            settings,
+            mark_existing_seen=args.mark_existing_seen,
+            dry_run=args.dry_run,
+        )
     if args.command == "daemon":
         return daemon_command(settings)
     if args.command == "debug-selectors":

@@ -60,9 +60,23 @@ class SMTPNotifier:
 
     def send_notification(self, message: MailMessage) -> None:
         mail = self.build_message(message)
-        logger.info("Enviando notificación SMTP para fingerprint=%s", message.fingerprint)
+        logger.info(
+            "Enviando notificación SMTP para fingerprint=%s transporte=%s",
+            message.fingerprint,
+            self.settings.smtp_transport,
+        )
 
-        if self.settings.smtp_use_tls:
+        if self.settings.smtp_use_ssl:
+            context = ssl.create_default_context()
+            with smtplib.SMTP_SSL(
+                self.settings.smtp_host,
+                self.settings.smtp_port,
+                timeout=30,
+                context=context,
+            ) as server:
+                self._login_if_needed(server)
+                server.send_message(mail)
+        elif self.settings.smtp_use_tls:
             context = ssl.create_default_context()
             with smtplib.SMTP(self.settings.smtp_host, self.settings.smtp_port, timeout=30) as server:
                 server.ehlo()

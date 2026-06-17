@@ -26,6 +26,7 @@ class WatcherState(TypedDict, total=False):
     run_status: str
     seen_fingerprints: set[str]
     mark_existing_seen: bool
+    dry_run: bool
     notified_messages: list[MailMessage]
     browser_session: BrowserSession
 
@@ -47,6 +48,7 @@ def build_graph(settings: Settings):
             "seen_fingerprints": store.load_seen_fingerprints(),
             "notified_messages": [],
             "mark_existing_seen": bool(state.get("mark_existing_seen", False)),
+            "dry_run": bool(state.get("dry_run", False)),
         }
 
     def open_zoho(state: WatcherState) -> dict[str, Any]:
@@ -95,7 +97,7 @@ def build_graph(settings: Settings):
             return {"new_messages": []}
         seen = state.get("seen_fingerprints", set())
         raw_messages = state.get("raw_messages", [])
-        if not seen and raw_messages:
+        if not seen and raw_messages and not state.get("dry_run", False):
             message = (
                 "La base SQLite todavía no tiene línea base. "
                 "Ejecutá primero: python -m zoho_mail_watcher.cli run-once --mark-existing-seen"
@@ -110,6 +112,9 @@ def build_graph(settings: Settings):
         if state.get("run_status") != "running":
             return {}
         if state.get("mark_existing_seen", False):
+            return {"notifications_sent": 0, "notified_messages": []}
+        if state.get("dry_run", False):
+            logger.info("Modo dry-run activo: no se enviarán notificaciones SMTP.")
             return {"notifications_sent": 0, "notified_messages": []}
 
         notified_messages: list[MailMessage] = []
@@ -132,6 +137,9 @@ def build_graph(settings: Settings):
 
     def persist_seen_messages(state: WatcherState) -> dict[str, Any]:
         if state.get("run_status") in {"login_required", "baseline_required"}:
+            return {}
+        if state.get("dry_run", False):
+            logger.info("Modo dry-run activo: no se persistirán correos vistos.")
             return {}
         if state.get("mark_existing_seen", False):
             messages = state.get("raw_messages", [])
@@ -184,9 +192,9 @@ def build_graph(settings: Settings):
     return workflow.compile()
 
 
-def run_once(settings: Settings, *, mark_existing_seen: bool = False) -> WatcherState:
+def run_once(settings: Settings, *, mark_existing_seen: bool = False, dry_run: bool = False) -> WatcherState:
     graph = build_graph(settings)
-    return graph.invoke({"mark_existing_seen": mark_existing_seen})
+    return graph.invoke({"mark_existing_seen": mark_existing_seen, "dry_run": dry_run})
 
 
 def _append_error(state: WatcherState, message: str) -> list[str]:

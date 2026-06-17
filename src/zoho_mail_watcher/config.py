@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = Field(default=None, validation_alias="SMTP_PASSWORD")
     smtp_from_email: str = Field(default="", validation_alias="SMTP_FROM_EMAIL")
     smtp_use_tls: bool = Field(default=True, validation_alias="SMTP_USE_TLS")
+    smtp_use_ssl: bool = Field(default=False, validation_alias="SMTP_USE_SSL")
     max_emails_to_check: int = Field(default=20, validation_alias="MAX_EMAILS_TO_CHECK")
 
     log_dir: Path = Path("./logs")
@@ -59,6 +60,14 @@ class Settings(BaseSettings):
     @property
     def smtp_sender(self) -> str:
         return self.smtp_from_email or self.smtp_username or self.notify_to_email
+
+    @property
+    def smtp_transport(self) -> str:
+        if self.smtp_use_ssl:
+            return "ssl"
+        if self.smtp_use_tls:
+            return "starttls"
+        return "plain"
 
 
 def load_settings() -> Settings:

@@ -103,10 +103,14 @@ class ZohoBrowser:
             candidates = self._collect_candidate_rows(page)
             messages = parse_message_candidates(candidates)
             if not messages:
-                screenshot = self.save_screenshot(page, reason="no_messages_detected")
+                screenshot, dump_path = self.save_debug_artifacts(
+                    page,
+                    candidates,
+                    reason="no_messages_detected",
+                )
                 raise ScrapeError(
                     "No se detectaron correos en la bandeja. "
-                    f"Revisá selectores con debug-selectors. Screenshot: {screenshot}"
+                    f"Revisá selectores con debug-selectors. Screenshot: {screenshot}. Dump: {dump_path}"
                 )
             logger.info("Correos detectados en inbox: %s", len(messages))
             return messages[: self.settings.max_emails_to_check]
@@ -124,27 +128,64 @@ class ZohoBrowser:
         try:
             self.ensure_logged_in(session.page)
             candidates = self._collect_candidate_rows(session.page)
+            screenshot, dump_path = self.save_debug_artifacts(
+                session.page,
+                candidates,
+                reason="debug_selectors",
+            )
             messages = parse_message_candidates(candidates)
             for index, message in enumerate(messages[: self.settings.max_emails_to_check], start=1):
                 print(f"[{index}] {message.sender} | {message.subject} | {message.date}")
                 print(f"    snippet={message.snippet}")
                 print(f"    fingerprint={message.fingerprint}")
+            print(f"Screenshot: {screenshot}")
+            print(f"Candidate dump: {dump_path}")
             if not messages:
-                screenshot = self.save_screenshot(session.page, reason="debug_no_messages")
                 print(f"No se detectaron correos. Screenshot: {screenshot}")
             return messages
         finally:
             session.close()
 
-    def save_screenshot(self, page: Page, *, reason: str) -> Path:
+    def save_screenshot(self, page: Page, *, reason: str, timestamp: str | None = None) -> Path:
         self.settings.debug_dir.mkdir(parents=True, exist_ok=True)
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        timestamp = timestamp or datetime.now().strftime("%Y%m%d_%H%M%S")
         path = self.settings.debug_dir / f"{reason}_{timestamp}.png"
         try:
             page.screenshot(path=str(path), full_page=True)
         except Exception:
             logger.exception("No se pudo guardar screenshot de debugging.")
         return path
+
+    def save_candidate_dump(
+        self,
+        candidates: list[tuple[str, str]],
+        *,
+        reason: str,
+        timestamp: str | None = None,
+    ) -> Path:
+        self.settings.debug_dir.mkdir(parents=True, exist_ok=True)
+        timestamp = timestamp or datetime.now().strftime("%Y%m%d_%H%M%S")
+        path = self.settings.debug_dir / f"{reason}_{timestamp}.txt"
+        lines = [f"candidate_count={len(candidates)}", ""]
+        for index, (text, link) in enumerate(candidates, start=1):
+            lines.append(f"--- candidate {index} ---")
+            lines.append(f"link: {link}")
+            lines.append(text)
+            lines.append("")
+        path.write_text("\n".join(lines), encoding="utf-8")
+        return path
+
+    def save_debug_artifacts(
+        self,
+        page: Page,
+        candidates: list[tuple[str, str]],
+        *,
+        reason: str,
+    ) -> tuple[Path, Path]:
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        screenshot = self.save_screenshot(page, reason=reason, timestamp=timestamp)
+        dump_path = self.save_candidate_dump(candidates, reason=reason, timestamp=timestamp)
+        return screenshot, dump_path
 
     def _has_mail_shell(self, page: Page) -> bool:
         shell_patterns = re.compile(r"(inbox|bandeja|redactar|compose|folders|carpetas)", re.IGNORECASE)
