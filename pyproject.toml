@@ -1,0 +1,39 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "zoho-mail-watcher"
+version = "0.1.0"
+description = "Local Playwright watcher for free Zoho Mail inbox notifications."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [
+  { name = "Local Automation" }
+]
+dependencies = [
+  "apscheduler>=3.10.4",
+  "langgraph>=0.2.60",
+  "playwright>=1.49.0",
+  "pydantic>=2.10.0",
+  "pydantic-settings>=2.7.0",
+  "python-dotenv>=1.0.1"
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3.0",
+  "pytest-mock>=3.14.0"
+]
+
+[project.scripts]
+zoho-mail-watcher = "zoho_mail_watcher.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/zoho_mail_watcher"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
