@@ -22,7 +22,7 @@ class Settings(BaseSettings):
         validation_alias="ZOHO_INBOX_URL",
     )
     check_interval_minutes: int = Field(default=120, validation_alias="CHECK_INTERVAL_MINUTES")
-    headless: bool = Field(default=False, validation_alias="HEADLESS")
+    headless: bool = Field(default=True, validation_alias="HEADLESS")
     database_path: Path = Field(default=Path("./data/state.sqlite"), validation_alias="DATABASE_PATH")
     browser_profile_dir: Path = Field(default=Path("./browser_profile"), validation_alias="BROWSER_PROFILE_DIR")
     notify_to_email: str = Field(default="mi_email_frecuente@example.com", validation_alias="NOTIFY_TO_EMAIL")

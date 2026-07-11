@@ -32,7 +32,7 @@ Editá `.env`:
 ```dotenv
 ZOHO_INBOX_URL=https://mail.zoho.com/zm/#mail/folder/inbox
 CHECK_INTERVAL_MINUTES=120
-HEADLESS=false
+HEADLESS=true
 DATABASE_PATH=./data/state.sqlite
 BROWSER_PROFILE_DIR=./browser_profile
 NOTIFY_TO_EMAIL=mi_email_frecuente@example.com
@@ -48,6 +48,7 @@ MAX_EMAILS_TO_CHECK=20
 
 `SMTP_PASSWORD` es la credencial del servicio SMTP que envía el aviso, no la contraseña de Zoho Mail web. El login de Zoho se hace manualmente.
 Para SMTP implícito por SSL, por ejemplo puerto `465`, usá `SMTP_USE_SSL=true` y `SMTP_USE_TLS=false`.
+Con `HEADLESS=true`, las revisiones normales se ejecutan en segundo plano sin abrir una ventana. `setup-login` y `debug-selectors` siempre abren Chromium porque requieren interacción o inspección manual.
 
 `browser_profile/`, `debug/`, `logs/` y `data/` pueden contener cookies de sesión, previews de correo, logs y otros datos sensibles. Quedan ignorados por `.gitignore` y no deberían subirse a Git.
 
@@ -99,6 +100,7 @@ Además guarda un dump `.txt` con los textos crudos de las filas candidatas dete
 ## Comportamiento esperado
 
 - `setup-login` abre Zoho Mail en Chromium visible usando el perfil persistente `./browser_profile`.
+- Con `HEADLESS=true`, `run-once` y `daemon` usan Chromium en segundo plano y no muestran la bandeja.
 - Si Zoho pide login, CAPTCHA o 2FA, la automatización no intenta evadirlo. Mostrará: `Iniciá sesión manualmente y luego volvé a ejecutar`.
 - `run-once --mark-existing-seen` guarda los correos visibles en SQLite sin enviar notificaciones.
 - `run-once --dry-run` muestra qué correos serían notificados sin enviar SMTP ni persistirlos como vistos.

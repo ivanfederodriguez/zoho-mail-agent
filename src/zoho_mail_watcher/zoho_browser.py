@@ -47,17 +47,37 @@ class ZohoBrowser:
     def open(self, *, force_visible: bool = False) -> BrowserSession:
         self.settings.ensure_directories()
         playwright = sync_playwright().start()
-        context = playwright.chromium.launch_persistent_context(
-            user_data_dir=str(self.settings.browser_profile_dir),
-            headless=False if force_visible else self.settings.headless,
-            viewport={"width": 1440, "height": 1000},
-            locale="es-AR",
-            timezone_id="America/Argentina/Cordoba",
-        )
+        headless = False if force_visible else self.settings.headless
+        launch_options: dict[str, Any] = {
+            "user_data_dir": str(self.settings.browser_profile_dir),
+            "headless": headless,
+            "viewport": {"width": 1440, "height": 1000},
+            "locale": "es-AR",
+            "timezone_id": "America/Argentina/Cordoba",
+        }
+        if headless:
+            # Zoho rejects Playwright's legacy headless shell and its HeadlessChrome UA.
+            # The full Chromium channel keeps behavior aligned with the visible login session.
+            launch_options.update(
+                channel="chromium",
+                args=["--disable-blink-features=AutomationControlled"],
+                user_agent=self._headless_user_agent(playwright),
+            )
+        context = playwright.chromium.launch_persistent_context(**launch_options)
         page = context.pages[0] if context.pages else context.new_page()
         logger.info("Abriendo Zoho Mail: %s", self.settings.zoho_inbox_url)
         page.goto(self.settings.zoho_inbox_url, wait_until="domcontentloaded", timeout=60_000)
         return BrowserSession(playwright=playwright, context=context, page=page)
+
+    @staticmethod
+    def _headless_user_agent(playwright: Playwright) -> str:
+        browser = playwright.chromium.launch(headless=True, channel="chromium")
+        try:
+            page = browser.new_page()
+            user_agent = page.evaluate("navigator.userAgent")
+            return str(user_agent).replace("HeadlessChrome/", "Chrome/")
+        finally:
+            browser.close()
 
     def setup_login(self, *, wait_for_enter: bool = True) -> None:
         session = self.open(force_visible=True)
